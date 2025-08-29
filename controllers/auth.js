@@ -1,9 +1,9 @@
+require('dotenv').config();
 const User = require('../models/user');
 const jwt = require('jsonwebtoken'); // to generate signed token
 const { expressjwt } = require('express-jwt'); // for auth check
 const { errorHandler } = require('../helpers/dbErrorHandler');
 
-require('dotenv').config();
 
 exports.signup = async (req, res) => {
   const user = new User(req.body);
@@ -48,7 +48,7 @@ exports.signin = async (req, res) => {
     }
 
     // Generate a signed token with user ID and secret
-    const token = jwt.sign({ _id: user._id }, process.env.JWT_SECRET);
+    const token = jwt.sign({ _id: user._id }, process.env.JWT_SECRET|| "mysecret123");
 
     // Persist the token as 't' in cookie with expiry date
     res.cookie('t', token, { expire: new Date() + 9999 });
@@ -69,7 +69,7 @@ exports.signout = (req, res) => {
 };
 
 exports.requireSignin = expressjwt({
-  secret: process.env.JWT_SECRET,
+  secret: process.env.JWT_SECRET || "mysecret123",
   algorithms: ['HS256'],
   userProperty: 'auth',
 });

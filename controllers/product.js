@@ -25,7 +25,7 @@ exports.read = (req, res) => {
 };
 
 // Create a new product
-exports.create = async (req, res) => {
+exports.create = (req, res) => {
   const form = new formidable.IncomingForm();
   form.keepExtensions = true;
 
@@ -34,29 +34,33 @@ exports.create = async (req, res) => {
       return res.status(400).json({ error: 'Image could not be uploaded' });
     }
 
-    const { name, description, price, category, quantity, shipping } = fields;
+    // Modern formidable sends fields as an array of objects
+    // Convert to a single object
+    const fieldData = Object.fromEntries(
+        Object.keys(fields).map(key => [key, fields[key][0]])
+    );
 
-    if (
-      !name ||
-      !description ||
-      !price ||
-      !category ||
-      !quantity ||
-      !shipping
-    ) {
+    const { name, description, price, category, quantity, shipping } = fieldData;
+
+    if (!name || !description || !price || !category || !quantity || shipping === undefined) {
       return res.status(400).json({ error: 'All fields are required' });
     }
 
-    let product = new Product(fields);
+    const product = new Product(fieldData);
+    product.price = parseFloat(price);
+    product.quantity = parseInt(quantity);
+    product.shipping = shipping === '1' || shipping === 1 || shipping === true;
 
-    if (files.photo) {
-      if (files.photo.size > 1000000) {
-        return res
-          .status(400)
-          .json({ error: 'Image should be less than 1MB in size' });
+    // Handle photo
+    const photoFile = files.photo ? files.photo[0] : null;
+    if (photoFile && photoFile.filepath) {
+      if (photoFile.size > 1000000) {
+        return res.status(400).json({ error: 'Image should be less than 1MB' });
       }
-      product.photo.data = fs.readFileSync(files.photo.path);
-      product.photo.contentType = files.photo.type;
+      product.photo.data = fs.readFileSync(photoFile.filepath);
+      product.photo.contentType = photoFile.mimetype;
+    } else {
+        return res.status(400).json({ error: 'Product photo is required' });
     }
 
     try {
@@ -64,6 +68,41 @@ exports.create = async (req, res) => {
       res.json(result);
     } catch (error) {
       return res.status(400).json({ error: errorHandler(error) });
+    }
+  });
+};
+
+// Update a product
+exports.update = (req, res) => {
+  const form = new formidable.IncomingForm();
+  form.keepExtensions = true;
+
+  form.parse(req, async (err, fields, files) => {
+    if (err) {
+      return res.status(400).json({ error: 'Image could not be uploaded' });
+    }
+
+    const fieldData = Object.fromEntries(
+        Object.keys(fields).map(key => [key, fields[key][0]])
+    );
+
+    let product = req.product;
+    product = _.extend(product, fieldData);
+
+    const photoFile = files.photo ? files.photo[0] : null;
+    if (photoFile && photoFile.filepath) {
+      if (photoFile.size > 1000000) {
+        return res.status(400).json({ error: 'Image should be less than 1MB' });
+      }
+      product.photo.data = fs.readFileSync(photoFile.filepath);
+      product.photo.contentType = photoFile.mimetype;
+    }
+
+    try {
+      const result = await product.save();
+      res.json(result);
+    } catch (err) {
+      return res.status(400).json({ error: errorHandler(err) });
     }
   });
 };
@@ -77,38 +116,6 @@ exports.remove = async (req, res) => {
   } catch (err) {
     return res.status(400).json({ error: errorHandler(err) });
   }
-};
-
-// Update a product
-exports.update = async (req, res) => {
-  const form = new formidable.IncomingForm();
-  form.keepExtensions = true;
-
-  form.parse(req, async (err, fields, files) => {
-    if (err) {
-      return res.status(400).json({ error: 'Image could not be uploaded' });
-    }
-
-    let product = req.product;
-    product = _.extend(product, fields);
-
-    if (files.photo) {
-      if (files.photo.size > 1000000) {
-        return res
-          .status(400)
-          .json({ error: 'Image should be less than 1MB in size' });
-      }
-      product.photo.data = fs.readFileSync(files.photo.path);
-      product.photo.contentType = files.photo.type;
-    }
-
-    try {
-      const result = await product.save();
-      res.json(result);
-    } catch (err) {
-      return res.status(400).json({ error: errorHandler(err) });
-    }
-  });
 };
 
 // List products with filters and pagination
@@ -195,7 +202,7 @@ exports.listBySearch = async (req, res) => {
 
 // Product photo handler
 exports.photo = (req, res, next) => {
-  if (req.product.photo.data) {
+  if (req.product.photo && req.product.photo.data) {
     res.set('Content-Type', req.product.photo.contentType);
     return res.send(req.product.photo.data);
   }
@@ -208,7 +215,6 @@ exports.listSearch = async (req, res) => {
 
   if (req.query.search) {
     query.name = { $regex: req.query.search, $options: 'i' };
-
     if (req.query.category && req.query.category !== 'All') {
       query.category = req.query.category;
     }

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -65,7 +64,6 @@ const AddProduct = () => {
     formData,
   } = values;
 
-  // Form validation
   const validate = () => {
     return (
       name.trim() !== '' &&
@@ -80,16 +78,12 @@ const AddProduct = () => {
 
   const isFormValid = validate();
 
-  // load categories and set form data
   const init = () => {
     getCategories().then((data) => {
       if (data.error) {
         setValues({ ...values, error: data.error });
       } else {
-        setValues({
-          ...values,
-          categories: data,
-        });
+        setValues({ ...values, categories: data });
       }
     });
   };
@@ -99,27 +93,20 @@ const AddProduct = () => {
   }, []);
 
   const handleChange = (name) => (event) => {
-    const value = name === 'photo' ? event.target.files[0] : event.target.value;
+    let value = name === 'photo' ? event.target.files[0] : event.target.value;
 
-    // Update formData
-    const newFormData = new FormData();
-    for (let [key, val] of formData.entries()) {
-      if (key !== name) {
-        newFormData.set(key, val);
-      }
-    }
-    if (value !== undefined && value !== null) {
-      newFormData.set(name, value);
-    }
+    formData.set(name, value);
+
+    if (name === 'price') value = parseFloat(value);
+    if (name === 'quantity') value = parseInt(value);
+    if (name === 'shipping') value = value === '1';
 
     setValues({
       ...values,
       [name]: value,
-      formData: newFormData,
       error: '',
     });
 
-    // Mark field as touched
     setTouched({ ...touched, [name]: true });
   };
 
@@ -127,11 +114,12 @@ const AddProduct = () => {
     setTouched({ ...touched, [field]: true });
   };
 
-  const clickSubmit = (event) => {
+  const clickSubmit = async (event) => {
     event.preventDefault();
     setValues({ ...values, error: '', loading: true });
 
-    createProduct(user._id, token, formData).then((data) => {
+    try {
+      const data = await createProduct(user._id, token, formData);
       if (data.error) {
         setValues({ ...values, error: data.error, loading: false });
       } else {
@@ -139,11 +127,11 @@ const AddProduct = () => {
           ...values,
           name: '',
           description: '',
-          photo: null,
           price: '',
           quantity: '',
           category: '',
           shipping: '',
+          photo: null,
           loading: false,
           createdProduct: data.name,
           formData: new FormData(),
@@ -158,11 +146,13 @@ const AddProduct = () => {
           photo: false,
         });
       }
-    });
+    } catch (err) {
+      setValues({ ...values, error: 'Server error. Please try again.', loading: false });
+    }
   };
 
   const newPostForm = () => (
-    <Box component='form' onSubmit={clickSubmit} sx={{ fullWidth: true }}>
+    <Box component='form' onSubmit={clickSubmit} sx={{ width: '100%' }}>
       <Box sx={{ mb: 3 }}>
         <Button
           variant='outlined'
@@ -194,9 +184,7 @@ const AddProduct = () => {
         onChange={handleChange('name')}
         onBlur={handleBlur('name')}
         error={touched.name && name.trim() === ''}
-        helperText={
-          touched.name && name.trim() === '' ? 'Product name is required' : ''
-        }
+        helperText={touched.name && name.trim() === '' ? 'Product name is required' : ''}
         required
       />
 
@@ -211,11 +199,7 @@ const AddProduct = () => {
         onChange={handleChange('description')}
         onBlur={handleBlur('description')}
         error={touched.description && description.trim() === ''}
-        helperText={
-          touched.description && description.trim() === ''
-            ? 'Description is required'
-            : ''
-        }
+        helperText={touched.description && description.trim() === '' ? 'Description is required' : ''}
         required
       />
 
@@ -229,20 +213,12 @@ const AddProduct = () => {
         onChange={handleChange('price')}
         onBlur={handleBlur('price')}
         error={touched.price && (price === '' || price <= 0)}
-        helperText={
-          touched.price && (price === '' || price <= 0)
-            ? 'Price must be greater than 0'
-            : ''
-        }
+        helperText={touched.price && (price === '' || price <= 0) ? 'Price must be greater than 0' : ''}
         required
         inputProps={{ min: 0, step: 0.01 }}
       />
 
-      <FormControl
-        fullWidth
-        margin='normal'
-        error={touched.category && category === ''}
-      >
+      <FormControl fullWidth margin='normal' error={touched.category && category === ''}>
         <InputLabel id='category-label'>Category *</InputLabel>
         <Select
           labelId='category-label'
@@ -260,33 +236,22 @@ const AddProduct = () => {
             </MenuItem>
           ))}
         </Select>
-        {touched.category && category === '' && (
-          <FormHelperText>Category is required</FormHelperText>
-        )}
+        {touched.category && category === '' && <FormHelperText>Category is required</FormHelperText>}
       </FormControl>
 
-      <FormControl
-        fullWidth
-        margin='normal'
-        error={touched.shipping && shipping === ''}
-      >
+      <FormControl fullWidth margin='normal' error={touched.shipping && shipping === ''}>
         <InputLabel id='shipping-label'>Shipping *</InputLabel>
         <Select
           labelId='shipping-label'
-          value={shipping}
+          value={shipping ? '1' : '0'}
           label='Shipping *'
           onChange={handleChange('shipping')}
           onBlur={handleBlur('shipping')}
         >
-          <MenuItem value=''>
-            <em>Select shipping option</em>
-          </MenuItem>
           <MenuItem value='0'>No</MenuItem>
           <MenuItem value='1'>Yes</MenuItem>
         </Select>
-        {touched.shipping && shipping === '' && (
-          <FormHelperText>Shipping option is required</FormHelperText>
-        )}
+        {touched.shipping && shipping === '' && <FormHelperText>Shipping option is required</FormHelperText>}
       </FormControl>
 
       <TextField
@@ -299,84 +264,40 @@ const AddProduct = () => {
         onChange={handleChange('quantity')}
         onBlur={handleBlur('quantity')}
         error={touched.quantity && (quantity === '' || quantity <= 0)}
-        helperText={
-          touched.quantity && (quantity === '' || quantity <= 0)
-            ? 'Quantity must be greater than 0'
-            : ''
-        }
+        helperText={touched.quantity && (quantity === '' || quantity <= 0) ? 'Quantity must be greater than 0' : ''}
         required
         inputProps={{ min: 0 }}
       />
 
-      <Button
-        type='submit'
-        variant='contained'
-        color='primary'
-        fullWidth
-        size='large'
-        sx={{ mt: 3 }}
-        disabled={!isFormValid || loading}
-      >
+      <Button type='submit' variant='contained' color='primary' fullWidth size='large' sx={{ mt: 3 }} disabled={!isFormValid || loading}>
         {loading ? <CircularProgress size={24} /> : 'Create Product'}
       </Button>
     </Box>
   );
 
   return (
-    <Layout
-      title='Add a new product'
-      description={`Hey ${user.name}, ready to add a new product?`}
-    >
+    <Layout title='Add a new product' description={`Hey ${user.name}, ready to add a new product?`}>
       <Grid container spacing={2}>
-        {/* LEFT SIDEBAR */}
-        <AdminSidebar />
-  
-        {/* MAIN CONTENT */}
-        <Grid size={{ xs: 12, md: 9 }}>
+        <Grid item xs={12} md={3}>
+          <AdminSidebar />
+        </Grid>
+        <Grid item xs={12} md={9}>
           <Card elevation={3}>
-            <CardHeader
-              title='Add New Product'
-              sx={{
-                bgcolor: 'background.paper',
-              }}
-            />
+            <CardHeader title='Add New Product' sx={{ bgcolor: 'background.paper' }} />
             <Divider />
             <CardContent>
-              <Box
-                sx={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
-                  alignItems: 'flex-start',
-                  width: '100%',
-                }}
-              >
-                {error && (
-                  <Alert severity='error' sx={{ width: '100%' }}>
-                    {error}
-                  </Alert>
-                )}
-
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-start', width: '100%' }}>
+                {error && <Alert severity='error' sx={{ width: '100%' }}>{error}</Alert>}
                 {createdProduct && (
                   <Alert severity='success' sx={{ width: '100%' }}>
-                    <Typography variant='h6'>
-                      {`${createdProduct}`} has been created successfully!
-                    </Typography>
+                    <Typography variant='h6'>{`${createdProduct}`} has been created successfully!</Typography>
                   </Alert>
                 )}
-
                 {loading && (
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      justifyContent: 'center',
-                      width: '100%',
-                    }}
-                  >
+                  <Box sx={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                     <CircularProgress />
                   </Box>
                 )}
-
                 {newPostForm()}
               </Box>
             </CardContent>
